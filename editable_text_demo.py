@@ -61,6 +61,30 @@ def light_bands(layer):
     return out, light
 
 
+def line_boxes(layer_dir, mf):
+    """x/y/w/h of each TEXT line (original poster coordinates), in TEXT order."""
+    layer_dir = Path(layer_dir)
+    by_id = {e["id"]: e for e in mf["elements"]}
+    cache, items = {}, []
+    for t in TEXT:
+        if "box" in t:
+            e = by_id[t["box"]]
+            if t["box"] not in cache:
+                cache[t["box"]] = light_bands(np.array(Image.open(layer_dir / e["file"]).convert("RGBA")))[0]
+            bands = cache[t["box"]]
+            if t["band"] == "all":
+                y0 = min(b[1] for b in bands); y1 = max(b[1] + b[3] for b in bands)
+                x0 = min(b[0] for b in bands); x1 = max(b[0] + b[2] for b in bands)
+                bx, by, bw, bh = x0, y0, x1 - x0, y1 - y0
+            else:
+                bx, by, bw, bh = bands[t["band"]]
+            items.append({**dict(x=e["bbox"][0] + bx, w=bw, y=e["bbox"][1] + by, h=bh), **t})
+        else:
+            x, y, w, h = t["flat"]
+            items.append({**dict(x=x, y=y, w=w, h=h), **{k: v for k, v in t.items() if k != "flat"}})
+    return items
+
+
 def main(layer_dir, out_dir):
     layer_dir, out_dir = Path(layer_dir), Path(out_dir)
     if out_dir.exists():
